@@ -1,0 +1,106 @@
+{
+  "name": "TrueGuardHQ — Shopify & Etsy POD Customer Photo to AutoCAD DXF, Laser SVG & STEP AP214",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pod-order-to-dxf-step",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "d4e20001-0001-4000-8000-000000000001",
+      "name": "Shopify / Etsy POD Order Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=' + $env.SELLER_GEMINI_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Convert this raw customer photo into a clean solid black silhouette cutout on a pure #FFFFFF white background suitable for laser cutting and CNC routing, with connected interior islands and crisp edges.' }, { inlineData: { mimeType: $json.body.customer_photo_mime || 'image/png', data: $json.body.customer_photo_base64 } }] }], generationConfig: { responseModalities: ['IMAGE'] } }) }}",
+        "options": {}
+      },
+      "id": "d4e20001-0002-4000-8000-000000000002",
+      "name": "Node 1 — Clean Customer Photo with Seller Gemini Key",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://mcp.trueguardhq.com/v1/cad/compile-raster",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.TRUEGUARD_API_KEY }}"
+            },
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ 'pod-cad-' + ($('Shopify / Etsy POD Order Webhook').item.json.body.order_id || $execution.id) }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ image_base64: $json.candidates[0].content.parts.find(p => p.inlineData).inlineData.data, target_width_mm: $('Shopify / Etsy POD Order Webhook').item.json.body.target_width_mm || 100, toolpath_mode: $('Shopify / Etsy POD Order Webhook').item.json.body.toolpath_mode || 'step_ap214_solid', min_wall_mm: 0.46, extrude_mm: $('Shopify / Etsy POD Order Webhook').item.json.body.extrude_mm || 3.0, kerf_offset_mm: 0.0 }) }}",
+        "options": {}
+      },
+      "id": "d4e20001-0003-4000-8000-000000000003",
+      "name": "Node 2 — Compile 24h Signed AutoCAD R2010 DXF, SVG & STEP AP214 (TrueGuard CAD)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Shopify / Etsy POD Order Webhook": {
+      "main": [
+        [
+          {
+            "node": "Node 1 — Clean Customer Photo with Seller Gemini Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Node 1 — Clean Customer Photo with Seller Gemini Key": {
+      "main": [
+        [
+          {
+            "node": "Node 2 — Compile 24h Signed AutoCAD R2010 DXF, SVG & STEP AP214 (TrueGuard CAD)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
