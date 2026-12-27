@@ -1,0 +1,40 @@
+{
+  "mcpServers": {
+    "trueguard-customs": {
+      "url": "https://mcp.trueguardhq.com/mcp/customs",
+      "headers": {
+        "X-API-Key": "${env:TRUEGUARD_API_KEY}"
+      }
+    },
+    "trueguard-cad": {
+      "url": "https://mcp.trueguardhq.com/mcp/cad",
+      "headers": {
+        "X-API-Key": "${env:TRUEGUARD_API_KEY}"
+      }
+    },
+    "trueguard-quant": {
+      "url": "https://mcp.trueguardhq.com/mcp/quant",
+      "headers": {
+        "X-API-Key": "${env:TRUEGUARD_API_KEY}"
+      }
+    },
+    "trueguard-notary": {
+      "url": "https://mcp.trueguardhq.com/mcp/notary",
+      "headers": {
+        "X-API-Key": "${env:TRUEGUARD_API_KEY}"
+      }
+    },
+    "trueguard-probe": {
+      "url": "https://mcp.trueguardhq.com/mcp/probe",
+      "headers": {
+        "X-API-Key": "${env:TRUEGUARD_API_KEY}"
+      }
+    },
+    "trueguard-tone": {
+      "url": "https://mcp.trueguardhq.com/mcp/tone",
+      "headers": {
+        "X-API-Key": "${env:TRUEGUARD_API_KEY}"
+      }
+    }
+  }
+}

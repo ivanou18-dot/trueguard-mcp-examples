@@ -1,0 +1,63 @@
+{
+  "name": "TrueGuardHQ \u2014 US Customs Section 301 Cliff & AD/CVD Invoice Screener",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b1f10001-0001-4000-8000-000000000001",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://mcp.trueguardhq.com/v1/customs/batch-screen",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.TRUEGUARD_API_KEY }}"
+            },
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ 'customs-' + $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"entry_date_et\": \"2027-01-12\",\n  \"mode_of_transport\": \"ocean\",\n  \"lines\": [\n    {\n      \"line_id\": \"INV-01\",\n      \"htsus_code\": \"8486.10.0000\",\n      \"country_iso2\": \"CN\",\n      \"entered_value_usd\": 1850\n    },\n    {\n      \"line_id\": \"INV-02\",\n      \"htsus_code\": \"8483.50.9040\",\n      \"country_iso2\": \"CN\",\n      \"entered_value_usd\": 620\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "b1f10001-0002-4000-8000-000000000002",
+      "name": "Screen Commercial Invoice Lines (TrueGuard Customs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Screen Commercial Invoice Lines (TrueGuard Customs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
