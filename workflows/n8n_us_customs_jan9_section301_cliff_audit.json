@@ -1,0 +1,361 @@
+{
+  "name": "Audit US Customs Jan 9, 2027 Section 301 Tariff Cliff, AD/CVD & FY2027 MPF",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Audit US Customs Jan 9, 2027 Section 301 Tariff Cliff, AD/CVD & FY2027 MPF\n\n**Who this is for:** US importers, licensed customs brokers, 3PL freight forwarders, and ERP procurement engineers screening commercial invoices against the January 9, 2027 (`23:59:59 ET`) China Section 301 exclusion cliff (`9903.88.69` / `9903.88.70`), active AD/CVD cash-deposit orders, and FY2027 CBP MPF/HMF rules.\n\n### How it works\n1. **When clicking 'Execute workflow'** triggers a test commercial invoice audit (swap in an ERP/Webhook/Email attachment parser in production).\n2. **Set Commercial Invoice Lines** defines `entry_date_et` (`2027-01-12`), `mode_of_transport` (`ocean`), and multi-SKU HTSUS invoice lines.\n3. **Screen Invoice Lines & AD/CVD Exposure (TrueGuardHQ)** calls `POST /v1/customs/batch-screen` (`$0.05`/invoice up to 20 lines) for Section 301 duty reversion, Commerce-to-CBP AD/CVD lag, header-clamped FY2027 Formal Type 01 MPF (`$34.58-$670.86`), and an `Ed25519` receipt.\n4. **Check Formal Type 01 or Post-Cliff Duty Exposure** branches if Informal Entry Type 11 (`$2.77` ABI) is disqualified or post-cliff Section 301 duties apply.\n5. **Build Formal Entry Type 01 Broker Alert** or **Build Standard Clearance Summary** formats the signed compliance packet.\n\n### Setup\n1. Mint a free `$0` `tg_test_...` trial key (no card or signup) at `https://trueguardhq.com/#api-key`.\n2. In n8n, create a **Header Auth** credential with `Name: X-API-Key` and `Value: tg_test_...`, then attach it to **Screen Invoice Lines & AD/CVD Exposure (TrueGuardHQ)**.",
+        "height": 600,
+        "width": 460,
+        "color": 4
+      },
+      "id": "b1f20001-0001-4000-8000-000000000101",
+      "name": "Sticky Note — Customs Audit Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Commercial Invoice Input & Cliff Date\nPre-loaded with a 2-SKU China ocean commercial invoice (`8486.10.0000` solar equipment + `7604.21.0000` aluminum profile). Connect NetSuite, SAP, Shopify B2B, or PDF invoice extractors ahead of **Set Commercial Invoice Lines**.",
+        "height": 600,
+        "width": 520,
+        "color": 7
+      },
+      "id": "b1f20001-0001-4000-8000-000000000102",
+      "name": "Sticky Note — Stage 1 Invoice Input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Section 301 Cliff, AD/CVD & FY2027 MPF Audit\nEvaluates 178 expiring `9903.88.69`/`.70` exclusions (`91 FR 72610`), ITA-to-CBP 10-digit exporter AD/CVD cash-deposit rates, and `91 FR 48398` FY2027 Formal Type 01 vs. Informal Type 11 disqualification.",
+        "height": 600,
+        "width": 560,
+        "color": 5
+      },
+      "id": "b1f20001-0001-4000-8000-000000000103",
+      "name": "Sticky Note — Stage 2 Customs Notary",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        430,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Broker Escalation vs. Auto-Clearance Packet\nRoutes Formal Type 01 / Type 03 AD/CVD or post-cliff Section 301 duty increases to customs broker review while passing eligible low-value entries with their `Ed25519` SHA-256 receipt.",
+        "height": 600,
+        "width": 440,
+        "color": 6
+      },
+      "id": "b1f20001-0001-4000-8000-000000000104",
+      "name": "Sticky Note — Stage 3 Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b1f20001-0002-4000-8000-000000000001",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cust-param-01",
+              "name": "entry_date_et",
+              "value": "2027-01-12",
+              "type": "string"
+            },
+            {
+              "id": "cust-param-02",
+              "name": "mode_of_transport",
+              "value": "ocean",
+              "type": "string"
+            },
+            {
+              "id": "cust-param-03",
+              "name": "lines",
+              "value": "={{ [{ line_id: 'INV-SOLAR-01', htsus_code: '8486.10.0000', country_iso2: 'CN', entered_value_usd: 1850 }, { line_id: 'INV-ALU-02', htsus_code: '7604.21.0000', country_iso2: 'CN', entered_value_usd: 620 }] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1f20001-0002-4000-8000-000000000002",
+      "name": "Set Commercial Invoice Lines",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://mcp.trueguardhq.com/v1/customs/batch-screen",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ 'n8n-customs-cliff-' + $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entry_date_et: $json.entry_date_et, mode_of_transport: $json.mode_of_transport, lines: $json.lines }) }}",
+        "options": {}
+      },
+      "id": "b1f20001-0002-4000-8000-000000000003",
+      "name": "Screen Invoice Lines & AD/CVD Exposure (TrueGuardHQ)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "trueguard-header-auth",
+          "name": "TrueGuardHQ X-API-Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-type11-disqualified",
+              "leftValue": "={{ $json.entry_header_summary.type11_eligible }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-section301-duty",
+              "leftValue": "={{ $json.entry_header_summary.total_section301_duty_usd }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "b1f20001-0002-4000-8000-000000000004",
+      "name": "Check Formal Type 01 or Post-Cliff Duty Exposure",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "alert-01",
+              "name": "routing_decision",
+              "value": "ESCALATE_FORMAL_ENTRY_OR_301_CLIFF",
+              "type": "string"
+            },
+            {
+              "id": "alert-02",
+              "name": "required_entry_type",
+              "value": "={{ $json.entry_header_summary.required_entry_type }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-03",
+              "name": "disqualification_code",
+              "value": "={{ $json.entry_header_summary.disqualification_code || 'SECTION_301_POST_CLIFF_DUTY_ACTIVE' }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-04",
+              "name": "applied_mpf_usd",
+              "value": "={{ $json.entry_header_summary.applied_mpf_usd }}",
+              "type": "number"
+            },
+            {
+              "id": "alert-05",
+              "name": "total_section301_duty_usd",
+              "value": "={{ $json.entry_header_summary.total_section301_duty_usd }}",
+              "type": "number"
+            },
+            {
+              "id": "alert-06",
+              "name": "total_adcvd_cash_deposit_usd",
+              "value": "={{ $json.entry_header_summary.total_adcvd_cash_deposit_usd }}",
+              "type": "number"
+            },
+            {
+              "id": "alert-07",
+              "name": "estimated_total_import_burden_usd",
+              "value": "={{ $json.entry_header_summary.estimated_total_import_burden_usd }}",
+              "type": "number"
+            },
+            {
+              "id": "alert-08",
+              "name": "ed25519_payload_sha256",
+              "value": "={{ $json.ed25519_receipt.payload_sha256 }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1f20001-0002-4000-8000-000000000005",
+      "name": "Build Formal Entry Type 01 Broker Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        -10
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "clear-01",
+              "name": "routing_decision",
+              "value": "INFORMAL_TYPE_11_ELIGIBLE_NO_301_REVERSION",
+              "type": "string"
+            },
+            {
+              "id": "clear-02",
+              "name": "applied_mpf_usd",
+              "value": "={{ $json.entry_header_summary.applied_mpf_usd }}",
+              "type": "number"
+            },
+            {
+              "id": "clear-03",
+              "name": "estimated_total_import_burden_usd",
+              "value": "={{ $json.entry_header_summary.estimated_total_import_burden_usd }}",
+              "type": "number"
+            },
+            {
+              "id": "clear-04",
+              "name": "ed25519_payload_sha256",
+              "value": "={{ $json.ed25519_receipt.payload_sha256 }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1f20001-0002-4000-8000-000000000006",
+      "name": "Build Standard Clearance Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        190
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Set Commercial Invoice Lines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Commercial Invoice Lines": {
+      "main": [
+        [
+          {
+            "node": "Screen Invoice Lines & AD/CVD Exposure (TrueGuardHQ)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Screen Invoice Lines & AD/CVD Exposure (TrueGuardHQ)": {
+      "main": [
+        [
+          {
+            "node": "Check Formal Type 01 or Post-Cliff Duty Exposure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Formal Type 01 or Post-Cliff Duty Exposure": {
+      "main": [
+        [
+          {
+            "node": "Build Formal Entry Type 01 Broker Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Standard Clearance Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

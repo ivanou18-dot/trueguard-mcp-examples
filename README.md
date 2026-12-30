@@ -49,8 +49,8 @@ Configure Cursor, Claude Desktop, or Windsurf using [`mcp_configs/mcp.json`](mcp
 
 | Organ | MCP Endpoint | Free Scout Tool (`$0.00`) | Paid Tools (`$0.01–$0.05`) |
 | --- | --- | --- | --- |
-| **1. US Customs Section 301 & AD/CVD Notary** | `https://mcp.trueguardhq.com/mcp/customs` | `ping_customs_coverage` | `verify_tariff_and_adcvd_transition` (`$0.02`), `batch_screen_entry_lines` (`$0.05`) |
-| **2. AutoCAD R2010 DXF, STEP AP214 & Laser SVG Compiler (`v0.2.0`)** | `https://mcp.trueguardhq.com/mcp/cad` | `inspect_cad_constraints` | `certify_and_repair_cad` (`$0.03`), `generate_parametric_flat_pattern` (`$0.05`), `compile_raster_to_cnc_dxf` (`$0.05`) |
+| **1. US Customs Section 301 & AD/CVD Notary (`v0.1.1`)** | `https://mcp.trueguardhq.com/mcp/customs` | `ping_customs_coverage`, `lookup_section301_exclusions_and_verify_receipt` | `verify_tariff_and_adcvd_transition` (`$0.02`), `batch_screen_entry_lines` (`$0.05`) |
+| **2. AutoCAD R2010 DXF, STEP AP214 & Laser SVG Compiler (`v0.2.1`)** | `https://mcp.trueguardhq.com/mcp/cad` | `inspect_cad_constraints` | `certify_and_repair_cad` (`$0.03`), `generate_parametric_flat_pattern` (`$0.05`), `compile_raster_to_cnc_dxf` (`$0.05`) |
 | **3. Quant Regime & Deflated Sharpe Oracle** | `https://mcp.trueguardhq.com/mcp/quant` | `ping_quant_engine` | `preflight_regime_toxicity` (`$0.02`), `audit_backtest_causality` (`$0.03`) |
 | **4. FMCSA MOTUS Carrier & Bond Notary** | `https://mcp.trueguardhq.com/mcp/notary` | `ping_notary_status` | `verify_carrier_transition_risk` (`$0.01`), `batch_screen_counterparties` (`$0.05`) |
 | **5. MCP Rug-Pull, Poisoning & Drift Probe** | `https://mcp.trueguardhq.com/mcp/probe` | `ping_probe_ledger` | `audit_mcp_or_a2a_integrity` (`$0.03`), `probe_endpoint_silent_failure` (`$0.04`) |
@@ -82,9 +82,11 @@ Every paid MCP tool is also exposed as a standard `POST` JSON endpoint accepting
 - [`examples/image_to_dxf_and_step_ap214.py`](examples/image_to_dxf_and_step_ap214.py) — Compiles a transparent cutout PNG into AutoCAD `R2010` mm `.DXF`, `1:1mm` `.SVG`, and `ISO 10303-21 STEP AP214` solid B-Rep `.STEP`, downloading and SHA-256-verifying the 24-hour signed artifacts.
 - [`examples/customs_jan9_section301_cliff_check.py`](examples/customs_jan9_section301_cliff_check.py) — Mints (or reads) `TRUEGUARD_API_KEY` and screens China HTSUS lines across the **January 9, 2027 `23:59:59 ET`** Section 301 `9903.88.69`/`.70` cliff + FY2027 MPF/HMF rules.
 - [`examples/verify_ed25519_receipt.py`](examples/verify_ed25519_receipt.py) — Offline JCS canonical JSON `Ed25519` receipt verifier against TrueGuardHQ's DNS TXT public key (`2R1kHGq8kd0kkzEn3W+ltNV7tP6EAfcgENbCoeLgPq4=`).
-- [`workflows/n8n_shopify_etsy_pod_image_to_dxf_step.json`](workflows/n8n_shopify_etsy_pod_image_to_dxf_step.json) — Importable 2-node Shopify/Etsy POD `n8n` workflow (Node 1 cleans raw customer photos using the seller's own Gemini API key; Node 2 calls `POST https://mcp.trueguardhq.com/v1/cad/compile-raster` for 24h signed `.DXF`, `.SVG`, and `.STEP` manufacturing files).
-- [`workflows/n8n_us_customs_301_tariff_screener.json`](workflows/n8n_us_customs_301_tariff_screener.json) — Importable 2-node `n8n` workflow for automated commercial invoice tariff & AD/CVD screening.
-- [`workflows/n8n_cad_dxf_manifold_repair.json`](workflows/n8n_cad_dxf_manifold_repair.json) — Importable 2-node `n8n` workflow for automated laser/CNC DXF manifold healing.
+- [`workflows/n8n_shopify_etsy_pod_image_to_dxf_step.json`](workflows/n8n_shopify_etsy_pod_image_to_dxf_step.json) — `n8n 3.0+` Creator Hub workflow compiling product cutout images into AutoCAD `R2010` mm `.DXF`, `1:1mm` `.SVG`, and `ISO 10303-21 STEP AP214` `.STEP` binaries with physics gating, `httpHeaderAuth` credentials, and parallel binary downloads.
+- [`workflows/n8n_us_customs_jan9_section301_cliff_audit.json`](workflows/n8n_us_customs_jan9_section301_cliff_audit.json) — `n8n 3.0+` Creator Hub workflow auditing multi-SKU commercial invoices across the Jan 9, 2027 China Section 301 tariff cliff, AD/CVD Formal Entry Type 01 disqualification, and FY2027 MPF/HMF rules.
+- [`workflows/n8n_us_customs_301_tariff_screener.json`](workflows/n8n_us_customs_301_tariff_screener.json) — Minimal 2-node quick-start `n8n` workflow for batch commercial invoice screening.
+- [`workflows/n8n_cad_dxf_manifold_repair.json`](workflows/n8n_cad_dxf_manifold_repair.json) — Minimal 2-node quick-start `n8n` workflow for automated laser/CNC DXF manifold healing.
+- [`docs/N8N_CREATOR_HUB_SUBMISSIONS.md`](docs/N8N_CREATOR_HUB_SUBMISSIONS.md) — Copy-paste SEO titles, summaries, categories, and structured descriptions for `creators.n8n.io`.
 - [`mcp_configs/mcp.json`](mcp_configs/mcp.json) — Ready-to-drop MCP configuration for Cursor, Claude Desktop, and Windsurf.
 
 ## Discovery & Support

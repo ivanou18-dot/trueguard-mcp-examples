@@ -1,98 +1,348 @@
 {
-  "name": "TrueGuardHQ — Shopify & Etsy POD Customer Photo to AutoCAD DXF, Laser SVG & STEP AP214",
+  "name": "Convert Product Cutout Images to AutoCAD DXF, Laser SVG & STEP AP214",
   "nodes": [
     {
       "parameters": {
-        "httpMethod": "POST",
-        "path": "pod-order-to-dxf-step",
-        "responseMode": "lastNode",
-        "options": {}
+        "content": "## Convert Product Cutout Images to AutoCAD DXF, Laser SVG & STEP AP214\n\n**Who this is for:** Shopify & Etsy print-on-demand (POD) sellers, laser-cutting & CNC job shops, and hardware teams automating manufacturing-ready 2D/3D CAD files from RGBA product cutouts.\n\n### How it works\n1. **When clicking 'Execute workflow'** starts a one-click test run (replace with a Shopify/Etsy Order Webhook + optional Gemini background-removal node in production).\n2. **Set CAD Job Parameters** configures a sample transparent PNG `image_url`, `target_width_mm` (`100`), `toolpath_mode` (`step_ap214_solid`), `min_wall_mm` (`0.8`), and `extrude_mm` (`3.0`).\n3. **Compile Image to DXF & STEP (TrueGuardHQ)** calls `POST /v1/cad/compile-raster` (`$0.05`/file, zero LLM hallucination) to emit 24h signed `.dxf`, `.svg`, and `.step` URLs plus an `Ed25519` cryptographic receipt.\n4. **Check Cut-Ready Physics Receipt** validates `is_cut_ready === true` and signed artifact URL presence.\n5. **Download 24h AutoCAD R2010 DXF** and **Download 24h STEP AP214 Solid** fetch the binary CAD files in parallel (or route geometry warnings to **Format Geometry Review Summary**).\n\n### Setup\n1. Mint a free `$0` 3-file `tg_test_...` trial key (no card or signup) at `https://trueguardhq.com/#api-key`.\n2. In n8n, create a **Header Auth** credential with `Name: X-API-Key` and `Value: tg_test_...`, then attach it to **Compile Image to DXF & STEP (TrueGuardHQ)**.",
+        "height": 600,
+        "width": 460,
+        "color": 4
       },
-      "id": "d4e20001-0001-4000-8000-000000000001",
-      "name": "Shopify / Etsy POD Order Webhook",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
+      "id": "d4e20001-0001-4000-8000-000000000101",
+      "name": "Sticky Note — Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
       "position": [
-        220,
-        300
+        -620,
+        -180
       ]
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=' + $env.SELLER_GEMINI_API_KEY }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
+        "content": "### 1. Input & CAD Parameters\nWorks out-of-the-box with a sample transparent cutout PNG. To automate live Shopify or Etsy POD orders, connect a **Shopify Trigger** / **Webhook** (and optional **Gemini Image Background Removal** node) directly into **Set CAD Job Parameters**.",
+        "height": 600,
+        "width": 520,
+        "color": 7
+      },
+      "id": "d4e20001-0001-4000-8000-000000000102",
+      "name": "Sticky Note — Stage 1 Input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Headless CAD Compilation & Twin Physics Check\nDeterministic zero-LLM medial-axis wall enforcement, AutoCAD `R2010` bulge-arc fitting, `ISO 10303-21 STEP AP214` B-Rep solid extrusion, and `Ed25519` receipt gating.",
+        "height": 600,
+        "width": 560,
+        "color": 5
+      },
+      "id": "d4e20001-0001-4000-8000-000000000103",
+      "name": "Sticky Note — Stage 2 CAD Compile",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        430,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Fetch 24h Signed DXF & STEP Binaries\nDownloads HMAC-signed `.dxf` (`application/dxf`) and `.step` (`application/step`) binary files ready for Google Drive, S3, email, or shop-floor CAM folders.",
+        "height": 600,
+        "width": 440,
+        "color": 6
+      },
+      "id": "d4e20001-0001-4000-8000-000000000104",
+      "name": "Sticky Note — Stage 3 Binary Fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d4e20001-0002-4000-8000-000000000001",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
             {
-              "name": "Content-Type",
-              "value": "application/json"
+              "id": "cad-param-01",
+              "name": "image_url",
+              "value": "https://trueguardhq.com/icon.png",
+              "type": "string"
+            },
+            {
+              "id": "cad-param-02",
+              "name": "target_width_mm",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "cad-param-03",
+              "name": "toolpath_mode",
+              "value": "step_ap214_solid",
+              "type": "string"
+            },
+            {
+              "id": "cad-param-04",
+              "name": "min_wall_mm",
+              "value": 0.8,
+              "type": "number"
+            },
+            {
+              "id": "cad-param-05",
+              "name": "extrude_mm",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "cad-param-06",
+              "name": "kerf_offset_mm",
+              "value": 0,
+              "type": "number"
             }
           ]
         },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Convert this raw customer photo into a clean solid black silhouette cutout on a pure #FFFFFF white background suitable for laser cutting and CNC routing, with connected interior islands and crisp edges.' }, { inlineData: { mimeType: $json.body.customer_photo_mime || 'image/png', data: $json.body.customer_photo_base64 } }] }], generationConfig: { responseModalities: ['IMAGE'] } }) }}",
         "options": {}
       },
       "id": "d4e20001-0002-4000-8000-000000000002",
-      "name": "Node 1 — Clean Customer Photo with Seller Gemini Key",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "name": "Set CAD Job Parameters",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
-        520,
-        300
+        200,
+        80
       ]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://mcp.trueguardhq.com/v1/cad/compile-raster",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "X-API-Key",
-              "value": "={{ $env.TRUEGUARD_API_KEY }}"
-            },
-            {
               "name": "X-Idempotency-Key",
-              "value": "={{ 'pod-cad-' + ($('Shopify / Etsy POD Order Webhook').item.json.body.order_id || $execution.id) }}"
+              "value": "={{ 'n8n-pod-cad-' + $execution.id }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ image_base64: $json.candidates[0].content.parts.find(p => p.inlineData).inlineData.data, target_width_mm: $('Shopify / Etsy POD Order Webhook').item.json.body.target_width_mm || 100, toolpath_mode: $('Shopify / Etsy POD Order Webhook').item.json.body.toolpath_mode || 'step_ap214_solid', min_wall_mm: 0.46, extrude_mm: $('Shopify / Etsy POD Order Webhook').item.json.body.extrude_mm || 3.0, kerf_offset_mm: 0.0 }) }}",
+        "jsonBody": "={{ JSON.stringify({ image_url: $json.image_url, target_width_mm: $json.target_width_mm, toolpath_mode: $json.toolpath_mode, min_wall_mm: $json.min_wall_mm, extrude_mm: $json.extrude_mm, kerf_offset_mm: $json.kerf_offset_mm }) }}",
         "options": {}
       },
-      "id": "d4e20001-0003-4000-8000-000000000003",
-      "name": "Node 2 — Compile 24h Signed AutoCAD R2010 DXF, SVG & STEP AP214 (TrueGuard CAD)",
+      "id": "d4e20001-0002-4000-8000-000000000003",
+      "name": "Compile Image to DXF & STEP (TrueGuardHQ)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        860,
-        300
+        480,
+        80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "trueguard-header-auth",
+          "name": "TrueGuardHQ X-API-Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-cut-ready-bool",
+              "leftValue": "={{ $json.is_cut_ready }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "check-dxf-url-present",
+              "leftValue": "={{ $json.dxf_r2010_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4e20001-0002-4000-8000-000000000004",
+      "name": "Check Cut-Ready Physics Receipt",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.dxf_r2010_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "dxf_binary"
+            }
+          }
+        }
+      },
+      "id": "d4e20001-0002-4000-8000-000000000005",
+      "name": "Download 24h AutoCAD R2010 DXF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.step_ap214_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "step_binary"
+            }
+          }
+        }
+      },
+      "id": "d4e20001-0002-4000-8000-000000000006",
+      "name": "Download 24h STEP AP214 Solid",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rev-01",
+              "name": "review_status",
+              "value": "NEEDS_GEOMETRY_REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "rev-02",
+              "name": "min_wall_mm_verified",
+              "value": "={{ $json.min_wall_mm_verified }}",
+              "type": "number"
+            },
+            {
+              "id": "rev-03",
+              "name": "remaining_dropout_islands",
+              "value": "={{ $json.remaining_dropout_islands }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4e20001-0002-4000-8000-000000000007",
+      "name": "Format Geometry Review Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        270
       ]
     }
   ],
   "connections": {
-    "Shopify / Etsy POD Order Webhook": {
+    "When clicking 'Execute workflow'": {
       "main": [
         [
           {
-            "node": "Node 1 — Clean Customer Photo with Seller Gemini Key",
+            "node": "Set CAD Job Parameters",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Node 1 — Clean Customer Photo with Seller Gemini Key": {
+    "Set CAD Job Parameters": {
       "main": [
         [
           {
-            "node": "Node 2 — Compile 24h Signed AutoCAD R2010 DXF, SVG & STEP AP214 (TrueGuard CAD)",
+            "node": "Compile Image to DXF & STEP (TrueGuardHQ)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Image to DXF & STEP (TrueGuardHQ)": {
+      "main": [
+        [
+          {
+            "node": "Check Cut-Ready Physics Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Cut-Ready Physics Receipt": {
+      "main": [
+        [
+          {
+            "node": "Download 24h AutoCAD R2010 DXF",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download 24h STEP AP214 Solid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Geometry Review Summary",
             "type": "main",
             "index": 0
           }
