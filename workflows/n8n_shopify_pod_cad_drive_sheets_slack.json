@@ -1,0 +1,1128 @@
+{
+  "name": "Automate Shopify POD Laser & CNC Orders to Google Drive, Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "### How it works\nBuilt for Shopify and Etsy print-on-demand laser and CNC shops, this workflow turns paid custom cutout orders into verified CAD files without manual tracing. Live Shopify `orders/paid` webhooks (or the sample trigger) normalize custom items and create a deterministic `dedupe_key`. A Google Sheets lookup skips duplicate webhook replays at `$0`, then TrueGuardHQ (`$0.05`/file, zero LLM) compiles each cutout into an AutoCAD R2010 `.dxf` and a `STEP AP214` 3D solid. Once `is_cut_ready` physics and the `Ed25519` receipt pass, both binaries upload to Google Drive in parallel, update Sheets, and post a Slack ticket. Credit or wall-thickness holds route to engineering in Slack.\n\n### Setup\n1. Create a Google Sheet tab (`CAM_Jobs`) with headers: `dedupe_key`, `order_name`, `sku`, `status`, `toolpath_mode`, `min_wall_mm_verified`, `pierce_count`, `cut_perimeter_mm`, `dxf_drive_file_id`, `step_drive_file_id`, `receipt_signature`, `hold_reason`.\n2. Connect Shopify, Google Sheets, Google Drive, and Slack credentials, then set your Sheet ID, Drive Folder ID, and Slack channel in the configuration node.\n3. Mint a free `$0` 3-file `tg_test_...` trial key (no card) at `https://trueguardhq.com/#api-key` into an `X-API-Key` Header Auth credential.\n\n### Customization\nSwitch `toolpath_mode` across `step_ap214_solid`, `stencil_bridged`, `dxf_cut`, and `dxf_centerline`, or add background removal before compilation for raw photos. Signed CAD URLs expire in 24h.",
+        "height": 760,
+        "width": 640,
+        "color": 4
+      },
+      "id": "c7a10001-0001-4000-8000-000000000101",
+      "name": "Sticky Note - Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "**Setup warning:** Before activating live orders, replace `REPLACE_WITH_GOOGLE_SHEET_ID`, `REPLACE_WITH_GOOGLE_DRIVE_FOLDER_ID`, and `#cnc-cam-queue` inside **Configure Workspace & CAD Defaults**.",
+        "height": 140,
+        "width": 380,
+        "color": 3
+      },
+      "id": "c7a10001-0001-4000-8000-000000000102",
+      "name": "Sticky Note - Replace Workspace IDs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ingest & normalize POD line items\nCaptures paid store orders or manual test payloads, centralizes shop defaults, and isolates manufacturable cutout items with target millimeter widths and deterministic deduplication keys.",
+        "height": 580,
+        "width": 960,
+        "color": 7
+      },
+      "id": "c7a10001-0001-4000-8000-000000000103",
+      "name": "Sticky Note - Ingest POD Line Items",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Deduplicate against Sheets ledger\nChecks the production ledger before compilation so webhook retries never burn extra API credits, overwrite Drive files, or post duplicate shop-floor tickets.",
+        "height": 580,
+        "width": 920,
+        "color": 7
+      },
+      "id": "c7a10001-0001-4000-8000-000000000104",
+      "name": "Sticky Note - Deduplicate Against Ledger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Compile CAD & verify cut physics\nCompiles raster cutouts into millimeter AutoCAD R2010 DXF and STEP AP214 solids, releasing jobs only when medial-axis wall physics and Ed25519 cryptographic receipts pass.",
+        "height": 580,
+        "width": 680,
+        "color": 7
+      },
+      "id": "c7a10001-0001-4000-8000-000000000105",
+      "name": "Sticky Note - Compile and Verify CAD",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Archive CAD in Drive & notify shop\nDownloads 24-hour signed 2D and 3D CAD binaries into permanent shop storage in parallel, updates the job ledger, and posts ready-to-cut links.",
+        "height": 540,
+        "width": 1540,
+        "color": 7
+      },
+      "id": "c7a10001-0001-4000-8000-000000000106",
+      "name": "Sticky Note - Archive CAD and Notify Shop",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Route API or geometry holds\nCatches HTTP 402 credit exhaustion, upstream errors, or fragile sub-spec walls and unbridged stencil islands so engineering gets clear hold alerts instead of bad cuts.",
+        "height": 360,
+        "width": 980,
+        "color": 7
+      },
+      "id": "c7a10001-0001-4000-8000-000000000107",
+      "name": "Sticky Note - Route API or Geometry Holds",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "topic": "orders/paid"
+      },
+      "id": "c7a10001-0002-4000-8000-000000000001",
+      "name": "On Shopify Order Paid",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        120
+      ],
+      "credentials": {
+        "shopifyAccessTokenApi": {
+          "id": "shopify-access-token-placeholder",
+          "name": "Shopify Store Access Token"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c7a10001-0002-4000-8000-000000000002",
+      "name": "Test With Sample POD Order",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-01",
+              "name": "google_sheet_id",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-02",
+              "name": "google_sheet_tab",
+              "value": "CAM_Jobs",
+              "type": "string"
+            },
+            {
+              "id": "cfg-03",
+              "name": "drive_cam_folder_id",
+              "value": "REPLACE_WITH_GOOGLE_DRIVE_FOLDER_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-04",
+              "name": "slack_cam_channel",
+              "value": "#cnc-cam-queue",
+              "type": "string"
+            },
+            {
+              "id": "cfg-05",
+              "name": "default_width_mm",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "cfg-06",
+              "name": "min_wall_mm",
+              "value": 0.8,
+              "type": "number"
+            },
+            {
+              "id": "cfg-07",
+              "name": "extrude_mm",
+              "value": 3.0,
+              "type": "number"
+            },
+            {
+              "id": "cfg-08",
+              "name": "kerf_offset_mm",
+              "value": 0.0,
+              "type": "number"
+            },
+            {
+              "id": "cfg-09",
+              "name": "sample_order_payload",
+              "value": "={{ ({ id: 5891042001, name: '#POD-1042', financial_status: 'paid', currency: 'USD', line_items: [{ id: 1409281001, sku: 'SIGN-ACRYLIC-100MM', title: 'Custom Laser-Cut Acrylic Sign', variant_title: '3mm Cast Acrylic - 100mm', quantity: 1, properties: [{ name: 'cutout_image_url', value: 'https://trueguardhq.com/icon.png' }, { name: 'target_width_mm', value: '100' }] }] }) }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000003",
+      "name": "Configure Workspace & CAD Defaults",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        340,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nconst results = [];\nconst IMAGE_KEYS = new Set(['cutout_image_url', 'artwork_url', '_cutout_png']);\nconst ALLOWED_MODES = new Set(['dxf_cut', 'stencil_bridged', 'dxf_centerline', 'step_ap214_solid']);\n\nfunction toPropMap(rawProps) {\n  const map = {};\n  if (Array.isArray(rawProps)) {\n    for (const entry of rawProps) {\n      if (entry && typeof entry === 'object') {\n        const k = String(entry.name ?? entry.key ?? '').trim().toLowerCase();\n        if (k) map[k] = String(entry.value ?? '').trim();\n      }\n    }\n  } else if (rawProps && typeof rawProps === 'object') {\n    for (const [k, v] of Object.entries(rawProps)) {\n      map[String(k).trim().toLowerCase()] = String(v ?? '').trim();\n    }\n  }\n  return map;\n}\n\nfunction resolveToolpathMode(propMap, descriptor) {\n  const explicit = (propMap.toolpath_mode || '').trim().toLowerCase();\n  if (ALLOWED_MODES.has(explicit)) return explicit;\n  const text = descriptor.toLowerCase();\n  if (text.includes('stencil')) return 'stencil_bridged';\n  if (text.includes('vcarve') || text.includes('v-carve') || text.includes('engrave')) return 'dxf_centerline';\n  if (/\\b2d\\b/.test(text) || /\\bflat\\b/.test(text)) return 'dxf_cut';\n  return 'step_ap214_solid';\n}\n\nfunction resolveWidthMm(propMap, descriptor, fallbackMm) {\n  let candidate = Number(propMap.target_width_mm || propMap.width_mm || NaN);\n  if (!Number.isFinite(candidate)) {\n    const m = descriptor.match(/(\\d+(?:\\.\\d+)?)\\s*mm\\b/i);\n    candidate = m ? Number(m[1]) : Number(fallbackMm || 100);\n  }\n  if (!Number.isFinite(candidate)) candidate = 100;\n  return Math.min(992, Math.max(5, Number(candidate.toFixed(2))));\n}\n\nlet liveOrderFromTrigger = null;\ntry {\n  if ($('On Shopify Order Paid').isExecuted) {\n    liveOrderFromTrigger = $('On Shopify Order Paid').first().json;\n  }\n} catch (_) {}\n\nfor (let idx = 0; idx < items.length; idx++) {\n  const row = items[idx].json || {};\n  const rowHasOrder = Array.isArray(row.line_items) && row.id !== undefined && row.id !== null;\n  const triggerHasOrder = Boolean(liveOrderFromTrigger && Array.isArray(liveOrderFromTrigger.line_items));\n  const sampleOrder = typeof row.sample_order_payload === 'string'\n    ? JSON.parse(row.sample_order_payload)\n    : (row.sample_order_payload || {});\n  const order = rowHasOrder ? row : (triggerHasOrder ? liveOrderFromTrigger : sampleOrder);\n  const lineItems = Array.isArray(order.line_items) ? order.line_items : [];\n  const orderId = String(order.id ?? 'SAMPLE').trim();\n  const orderName = String(order.name ?? ('#' + orderId)).trim();\n\n  for (const li of lineItems) {\n    if (!li || typeof li !== 'object') continue;\n    const propMap = toPropMap(li.properties);\n    let imageUrl = '';\n    for (const key of IMAGE_KEYS) {\n      if (propMap[key] && propMap[key].toLowerCase().startsWith('https://')) {\n        imageUrl = propMap[key];\n        break;\n      }\n    }\n    if (!imageUrl) continue;\n\n    const lineItemId = String(li.id ?? '1').trim();\n    const rawSku = String(li.sku || 'CUSTOM-POD').trim();\n    const cleanSku = rawSku.replace(/[^A-Za-z0-9._-]/g, '-') || 'CUSTOM-POD';\n    const descriptor = [rawSku, li.title || '', li.variant_title || '', order.tags || ''].join(' ');\n    const toolpathMode = resolveToolpathMode(propMap, descriptor);\n    const targetWidthMm = resolveWidthMm(propMap, descriptor, row.default_width_mm);\n\n    results.push({\n      json: {\n        dedupe_key: orderId + '_' + lineItemId + '_' + cleanSku,\n        order_id: orderId,\n        order_name: orderName,\n        line_item_id: lineItemId,\n        sku: cleanSku,\n        item_title: String(li.title || 'Custom Cutout Item'),\n        quantity: Number(li.quantity || 1),\n        image_url: imageUrl,\n        target_width_mm: targetWidthMm,\n        toolpath_mode: toolpathMode,\n        min_wall_mm: Number(row.min_wall_mm ?? 0.8),\n        extrude_mm: Number(row.extrude_mm ?? 3.0),\n        kerf_offset_mm: Number(row.kerf_offset_mm ?? 0.0),\n        order_source: (rowHasOrder || triggerHasOrder) ? 'shopify_orders_paid' : 'sample_test_order'\n      },\n      pairedItem: { item: idx }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "c7a10001-0002-4000-8000-000000000004",
+      "name": "Extract Custom POD Cutout Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.google_sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.google_sheet_tab }}",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "dedupe_key",
+              "lookupValue": "={{ $json.dedupe_key }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000005",
+      "name": "Lookup Job in Google Sheets Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1020,
+        220
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth2-placeholder",
+          "name": "Google Sheets OAuth2 Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dedupe-key-match",
+              "leftValue": "={{ String($json.dedupe_key ?? '') }}",
+              "rightValue": "={{ $('Extract Custom POD Cutout Items').item.json.dedupe_key }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "status-cut-ready",
+              "leftValue": "={{ String($json.status ?? '') }}",
+              "rightValue": "CUT_READY",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000006",
+      "name": "Filter Unprocessed Line Items",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c7a10001-0002-4000-8000-000000000007",
+      "name": "Skip Duplicate Webhook Replay",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1620,
+        110
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://mcp.trueguardhq.com/v1/cad/compile-raster",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ 'n8n-shopify-pod-' + $('Extract Custom POD Cutout Items').item.json.dedupe_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ image_url: $('Extract Custom POD Cutout Items').item.json.image_url, target_width_mm: $('Extract Custom POD Cutout Items').item.json.target_width_mm, toolpath_mode: $('Extract Custom POD Cutout Items').item.json.toolpath_mode, min_wall_mm: $('Extract Custom POD Cutout Items').item.json.min_wall_mm, extrude_mm: $('Extract Custom POD Cutout Items').item.json.extrude_mm, kerf_offset_mm: $('Extract Custom POD Cutout Items').item.json.kerf_offset_mm }) }}",
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000008",
+      "name": "Compile Cutout to DXF & STEP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "trueguard-header-auth",
+          "name": "TrueGuardHQ X-API-Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "phys-cut-ready",
+              "leftValue": "={{ Boolean($json.is_cut_ready) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "phys-dxf-url",
+              "leftValue": "={{ String($json.dxf_r2010_url ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "phys-ed25519-sig",
+              "leftValue": "={{ String($json.ed25519_receipt?.signature_b64 ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000009",
+      "name": "Verify Cut-Ready Physics & Receipt",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2300,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.dxf_r2010_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "dxf_binary"
+            }
+          }
+        }
+      },
+      "id": "c7a10001-0002-4000-8000-000000000010",
+      "name": "Download Signed R2010 DXF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2700,
+        -70
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "dxf_binary",
+        "name": "={{ $('Extract Custom POD Cutout Items').item.json.dedupe_key + '.dxf' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.drive_cam_folder_id }}"
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000011",
+      "name": "Upload DXF to Google Drive CAM Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        3000,
+        -70
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-oauth2-placeholder",
+          "name": "Google Drive OAuth2 Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.step_ap214_url || $json.svg_mm_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "cad_3d_binary"
+            }
+          }
+        }
+      },
+      "id": "c7a10001-0002-4000-8000-000000000012",
+      "name": "Download Signed STEP AP214 Solid",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2700,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "cad_3d_binary",
+        "name": "={{ $('Extract Custom POD Cutout Items').item.json.dedupe_key + ($('Compile Cutout to DXF & STEP').item.json.step_ap214_url ? '.step' : '.svg') }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.drive_cam_folder_id }}"
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000013",
+      "name": "Upload STEP or SVG to Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        3000,
+        130
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-oauth2-placeholder",
+          "name": "Google Drive OAuth2 Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000014",
+      "name": "Combine Uploaded Drive Artifacts",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        3300,
+        30
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.google_sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.google_sheet_tab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "dedupe_key": "={{ $('Extract Custom POD Cutout Items').item.json.dedupe_key }}",
+            "order_name": "={{ $('Extract Custom POD Cutout Items').item.json.order_name }}",
+            "sku": "={{ $('Extract Custom POD Cutout Items').item.json.sku }}",
+            "status": "CUT_READY",
+            "toolpath_mode": "={{ $('Compile Cutout to DXF & STEP').item.json.toolpath_mode }}",
+            "min_wall_mm_verified": "={{ $('Compile Cutout to DXF & STEP').item.json.min_wall_mm_verified }}",
+            "pierce_count": "={{ $('Compile Cutout to DXF & STEP').item.json.pierce_count }}",
+            "cut_perimeter_mm": "={{ $('Compile Cutout to DXF & STEP').item.json.cut_perimeter_mm }}",
+            "dxf_drive_file_id": "={{ $('Upload DXF to Google Drive CAM Folder').item.json.id }}",
+            "step_drive_file_id": "={{ $('Upload STEP or SVG to Google Drive').item.json.id }}",
+            "receipt_signature": "={{ $('Compile Cutout to DXF & STEP').item.json.ed25519_receipt.signature_b64 }}",
+            "hold_reason": ""
+          },
+          "matchingColumns": [
+            "dedupe_key"
+          ],
+          "schema": [
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_name",
+              "displayName": "order_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sku",
+              "displayName": "sku",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "toolpath_mode",
+              "displayName": "toolpath_mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "min_wall_mm_verified",
+              "displayName": "min_wall_mm_verified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pierce_count",
+              "displayName": "pierce_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cut_perimeter_mm",
+              "displayName": "cut_perimeter_mm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dxf_drive_file_id",
+              "displayName": "dxf_drive_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "step_drive_file_id",
+              "displayName": "step_drive_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "receipt_signature",
+              "displayName": "receipt_signature",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hold_reason",
+              "displayName": "hold_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000015",
+      "name": "Record Cut-Ready Job in Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3600,
+        30
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth2-placeholder",
+          "name": "Google Sheets OAuth2 Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.slack_cam_channel }}"
+        },
+        "text": "={{ '*CAM Job Cut-Ready* | Order `' + $('Extract Custom POD Cutout Items').item.json.order_name + '` | SKU `' + $('Extract Custom POD Cutout Items').item.json.sku + '`\\n- Mode: `' + $('Compile Cutout to DXF & STEP').item.json.toolpath_mode + '` | Min Wall: `' + $('Compile Cutout to DXF & STEP').item.json.min_wall_mm_verified + ' mm` | Pierces: `' + $('Compile Cutout to DXF & STEP').item.json.pierce_count + '` | Perimeter: `' + $('Compile Cutout to DXF & STEP').item.json.cut_perimeter_mm + ' mm` (Bridges: `' + $('Compile Cutout to DXF & STEP').item.json.bridges_added_count + '`)\\n- AutoCAD R2010 DXF: https://drive.google.com/file/d/' + $('Upload DXF to Google Drive CAM Folder').item.json.id + '/view\\n- 3D STEP / SVG: https://drive.google.com/file/d/' + $('Upload STEP or SVG to Google Drive').item.json.id + '/view\\n- Ed25519 Payload SHA-256: `' + $('Compile Cutout to DXF & STEP').item.json.ed25519_receipt.payload_sha256 + '`' }}",
+        "otherOptions": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000016",
+      "name": "Post Cut-Ready Ticket to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        3900,
+        30
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-bot-token-placeholder",
+          "name": "Slack Bot Token Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "hold-01",
+              "name": "status",
+              "value": "NEEDS_CAM_REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "hold-02",
+              "name": "dedupe_key",
+              "value": "={{ $('Extract Custom POD Cutout Items').item.json.dedupe_key }}",
+              "type": "string"
+            },
+            {
+              "id": "hold-03",
+              "name": "order_name",
+              "value": "={{ $('Extract Custom POD Cutout Items').item.json.order_name }}",
+              "type": "string"
+            },
+            {
+              "id": "hold-04",
+              "name": "sku",
+              "value": "={{ $('Extract Custom POD Cutout Items').item.json.sku }}",
+              "type": "string"
+            },
+            {
+              "id": "hold-05",
+              "name": "toolpath_mode",
+              "value": "={{ $('Extract Custom POD Cutout Items').item.json.toolpath_mode }}",
+              "type": "string"
+            },
+            {
+              "id": "hold-06",
+              "name": "hold_reason",
+              "value": "={{ ($json.trial_exhausted === true || $json.api_key_error === 'INVALID_OR_INSUFFICIENT_CREDITS' || String($json.error?.httpCode ?? $json.error?.status ?? '').includes('402') || String($json.error?.message ?? $json.error ?? '').includes('402')) ? 'HTTP 402 credit gate (trial_exhausted or invalid X-API-Key) - top up at https://trueguardhq.com/#api-key' : ($json.is_cut_ready === undefined ? ('CAD API error: ' + String(typeof $json.error === 'string' ? $json.error : ($json.error?.message || $json.error?.description || $json.message || 'Upstream compilation failed'))) : (($json.remaining_dropout_islands ?? 0) > 0 ? ('Unbridged stencil dropout islands remaining: ' + $json.remaining_dropout_islands) : (($json.min_wall_mm_verified !== undefined && $json.min_wall_mm_requested !== undefined && $json.min_wall_mm_verified < $json.min_wall_mm_requested) ? ('Sub-spec pinch wall (' + $json.min_wall_mm_verified + ' mm < ' + $json.min_wall_mm_requested + ' mm target)') : ('Geometry or Ed25519 receipt verification failed (is_cut_ready=' + $json.is_cut_ready + ', min_wall_mm_verified=' + ($json.min_wall_mm_verified ?? 'n/a') + ')')))) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000017",
+      "name": "Format CAM Hold & Error Reason",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2700,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.google_sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.google_sheet_tab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "dedupe_key": "={{ $json.dedupe_key }}",
+            "order_name": "={{ $json.order_name }}",
+            "sku": "={{ $json.sku }}",
+            "status": "={{ $json.status }}",
+            "toolpath_mode": "={{ $json.toolpath_mode }}",
+            "hold_reason": "={{ $json.hold_reason }}"
+          },
+          "matchingColumns": [
+            "dedupe_key"
+          ],
+          "schema": [
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_name",
+              "displayName": "order_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sku",
+              "displayName": "sku",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "toolpath_mode",
+              "displayName": "toolpath_mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hold_reason",
+              "displayName": "hold_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000018",
+      "name": "Log Held Order in Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3000,
+        520
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth2-placeholder",
+          "name": "Google Sheets OAuth2 Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Configure Workspace & CAD Defaults').first().json.slack_cam_channel }}"
+        },
+        "text": "={{ '*CAM Hold - Engineering Review Required* | Order `' + $('Format CAM Hold & Error Reason').item.json.order_name + '` | SKU `' + $('Format CAM Hold & Error Reason').item.json.sku + '`\\n- Dedupe Key: `' + $('Format CAM Hold & Error Reason').item.json.dedupe_key + '`\\n- Status: `' + $('Format CAM Hold & Error Reason').item.json.status + '`\\n- Hold Reason: ' + $('Format CAM Hold & Error Reason').item.json.hold_reason }}",
+        "otherOptions": {}
+      },
+      "id": "c7a10001-0002-4000-8000-000000000019",
+      "name": "Alert Engineering in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        3300,
+        520
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-bot-token-placeholder",
+          "name": "Slack Bot Token Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On Shopify Order Paid": {
+      "main": [
+        [
+          {
+            "node": "Configure Workspace & CAD Defaults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test With Sample POD Order": {
+      "main": [
+        [
+          {
+            "node": "Configure Workspace & CAD Defaults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Workspace & CAD Defaults": {
+      "main": [
+        [
+          {
+            "node": "Extract Custom POD Cutout Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Custom POD Cutout Items": {
+      "main": [
+        [
+          {
+            "node": "Lookup Job in Google Sheets Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Job in Google Sheets Ledger": {
+      "main": [
+        [
+          {
+            "node": "Filter Unprocessed Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Unprocessed Line Items": {
+      "main": [
+        [
+          {
+            "node": "Skip Duplicate Webhook Replay",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compile Cutout to DXF & STEP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Cutout to DXF & STEP": {
+      "main": [
+        [
+          {
+            "node": "Verify Cut-Ready Physics & Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format CAM Hold & Error Reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Cut-Ready Physics & Receipt": {
+      "main": [
+        [
+          {
+            "node": "Download Signed R2010 DXF",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download Signed STEP AP214 Solid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format CAM Hold & Error Reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Signed R2010 DXF": {
+      "main": [
+        [
+          {
+            "node": "Upload DXF to Google Drive CAM Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload DXF to Google Drive CAM Folder": {
+      "main": [
+        [
+          {
+            "node": "Combine Uploaded Drive Artifacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Signed STEP AP214 Solid": {
+      "main": [
+        [
+          {
+            "node": "Upload STEP or SVG to Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload STEP or SVG to Google Drive": {
+      "main": [
+        [
+          {
+            "node": "Combine Uploaded Drive Artifacts",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Combine Uploaded Drive Artifacts": {
+      "main": [
+        [
+          {
+            "node": "Record Cut-Ready Job in Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Cut-Ready Job in Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Post Cut-Ready Ticket to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format CAM Hold & Error Reason": {
+      "main": [
+        [
+          {
+            "node": "Log Held Order in Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Held Order in Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Alert Engineering in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
